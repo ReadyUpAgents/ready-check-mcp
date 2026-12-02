@@ -246,7 +246,7 @@ export function validateCheckInput(input: {
     if (typeof input.idempotency_key !== "string" || !IDEMPOTENCY_KEY_PATTERN.test(input.idempotency_key)) {
       throw new InputError(
         "invalid_idempotency_key",
-        "idempotency_key must be 1–128 characters from the set A-Za-z0-9._-.",
+        "idempotency_key must be 1 to 128 characters from the set A-Za-z0-9._-.",
       );
     }
     idempotencyKey = input.idempotency_key;

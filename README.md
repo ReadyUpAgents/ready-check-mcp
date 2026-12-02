@@ -51,7 +51,7 @@ If your agent has a payment wallet that supports the Machine Payments Protocol (
 3. The reply is a payment request. Your principal approves the spend in the wallet, and the wallet pays it.
 4. Send the same request again with the wallet's payment credential in the `Authorization` header. `"status":"credited"` means the credit is ready.
 
-No wallet? Use `ready_check_buy_credit` for a card checkout link ([Buying credit](#buying-credit)).
+From an MCP client, `ready_check_wallet_pack` does steps 1 to 4 for you. No wallet? Use `ready_check_buy_credit` for a card checkout link ([Buying credit](#buying-credit)).
 
 ## Tools
 
@@ -60,6 +60,7 @@ No wallet? Use `ready_check_buy_credit` for a card checkout link ([Buying credit
 | `ready_check` | Run a full check on one inbound email you already have: model inspection (including prompt injection), kind labels, scores, sender-domain facts. Returns findings only, never a draft. |
 | `ready_check_balance` | Read remaining prepaid credit. Does not run a check and does not charge check credit. |
 | `ready_check_buy_credit` | Start a $2 or $5 pack and return Stripe's `checkout_url` for a human or the agent's principal to pay by card. Never handles card data. Never invents a checkout URL. |
+| `ready_check_wallet_pack` | Buy a $5 pack from a Machine Payments Protocol wallet. Sends only your key's hash, returns the payment request for the wallet to pay, then confirms the credit. Never handles card data. |
 
 ### Pricing
 

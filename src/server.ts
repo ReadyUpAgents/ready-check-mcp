@@ -200,7 +200,7 @@ export function createServer(): McpServer {
         .max(128)
         .optional()
         .describe(
-          "Optional. 1–128 characters of A-Za-z0-9._-. Send the same value when retrying after a timeout so the check is not charged twice. If omitted, this tool generates one and returns it on uncertain failures.",
+          "Optional. 1 to 128 characters of A-Za-z0-9._-. Send the same value when retrying after a timeout so the check is not charged twice. If omitted, this tool generates one and returns it on uncertain failures.",
         ),
       key: keyArg,
       },
