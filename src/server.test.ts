@@ -145,3 +145,97 @@ describe("ready_check", () => {
   });
 });
 
+
+describe("ready_check_wallet_pack", () => {
+  const challenge = 'Payment id="abc", realm="api.readyupagents.com", method="stripe", intent="charge", request="e30"';
+
+  it("refuses without approval and makes no request", async () => {
+    process.env.READY_CHECK_KEY = generatePrepaidKey();
+    const calls = mockFetch(() => json(500, {}));
+    const client = await connect();
+    const r: any = await client.callTool({ name: "ready_check_wallet_pack", arguments: { principal_approved: false } });
+    assert.equal(r.isError, true);
+    assert.match(text(r), /principal_approval_required/);
+    assert.equal(calls.length, 0);
+  });
+
+  it("needs an existing key and never generates one", async () => {
+    const calls = mockFetch(() => json(500, {}));
+    const client = await connect();
+    const r: any = await client.callTool({ name: "ready_check_wallet_pack", arguments: { principal_approved: true } });
+    assert.equal(r.isError, true);
+    assert.equal(calls.length, 0);
+    assert.equal(/rc_[A-Za-z0-9_-]{43}/.test(text(r)), false);
+  });
+
+  it("step 1 sends only the key hash and returns the payment request", async () => {
+    const key = generatePrepaidKey();
+    process.env.READY_CHECK_KEY = key;
+    const calls = mockFetch(
+      () =>
+        new Response(JSON.stringify({ error: "payment_required", next_action: "pay_challenge", amount_usd: "5.00", checks_added: 2000, payment_methods: ["card"] }), {
+          status: 402,
+          headers: { "Content-Type": "application/json", "WWW-Authenticate": challenge },
+        }),
+    );
+    const client = await connect();
+    const r: any = await client.callTool({ name: "ready_check_wallet_pack", arguments: { principal_approved: true } });
+    const t = text(r);
+    assert.notEqual(r.isError, true, t);
+    const out = JSON.parse(t);
+    assert.equal(out.payment_request.www_authenticate, challenge);
+    assert.equal(out.payment_request.amount_usd, "5.00");
+    assert.equal(out.payment_request.checks_added, 2000);
+    assert.equal(t.includes(key), false);
+    assert.equal(calls[0].url, "https://api.readyupagents.com/v1/payments/agent-pack");
+    assert.equal(calls[0].init.redirect, "error");
+    const headers = calls[0].init.headers as Record<string, string>;
+    assert.equal(headers.Authorization, undefined);
+    const sent = JSON.parse(String(calls[0].init.body));
+    assert.deepEqual(Object.keys(sent).sort(), ["key_hash", "pack_dollars"]);
+    assert.equal(sent.pack_dollars, 5);
+    const { createHash } = await import("node:crypto");
+    assert.equal(sent.key_hash, createHash("sha256").update(key).digest("hex"));
+    assert.equal(String(calls[0].init.body).includes(key), false);
+  });
+
+  it("step 2 sends the credential once and reports credited without echoing it", async () => {
+    process.env.READY_CHECK_KEY = generatePrepaidKey();
+    const credential = "Payment eyJjaGFsbGVuZ2UiOiJ4In0";
+    const calls = mockFetch(() => json(200, { status: "credited", pack_dollars: 5, checks_added: 2000, next: "Use the same key." }));
+    const client = await connect();
+    const r: any = await client.callTool({ name: "ready_check_wallet_pack", arguments: { principal_approved: true, payment_credential: credential } });
+    const t = text(r);
+    assert.notEqual(r.isError, true, t);
+    assert.equal(JSON.parse(t).response.status, "credited");
+    assert.equal(t.includes("eyJjaGFsbGVuZ2UiOiJ4In0"), false);
+    assert.equal(calls.length, 1);
+    assert.equal((calls[0].init.headers as Record<string, string>).Authorization, credential);
+  });
+
+  it("rejects a malformed credential without a request", async () => {
+    process.env.READY_CHECK_KEY = generatePrepaidKey();
+    const calls = mockFetch(() => json(500, {}));
+    const client = await connect();
+    const r: any = await client.callTool({ name: "ready_check_wallet_pack", arguments: { principal_approved: true, payment_credential: "Bearer x\r\nX-Evil: 1" } });
+    assert.equal(r.isError, true);
+    assert.match(text(r), /invalid_payment_credential/);
+    assert.equal(calls.length, 0);
+  });
+
+  it("does not claim nothing was charged when a paid step 2 times out", async () => {
+    process.env.READY_CHECK_KEY = generatePrepaidKey();
+    mockFetch(() => {
+      const e = new Error("aborted");
+      e.name = "AbortError";
+      throw e;
+    });
+    const client = await connect();
+    const r: any = await client.callTool({ name: "ready_check_wallet_pack", arguments: { principal_approved: true, payment_credential: "Payment abc" } });
+    const out = JSON.parse(text(r));
+    assert.equal(r.isError, true);
+    assert.equal(out.next_action, "retry_same_request");
+    assert.match(out.detail, /outcome is unknown/);
+    assert.equal(/Nothing was charged/.test(out.detail), false);
+  });
+});

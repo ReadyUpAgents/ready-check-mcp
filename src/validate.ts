@@ -285,3 +285,15 @@ export function validatePrincipalApproved(value: unknown): void {
     );
   }
 }
+
+/** Wallet payment credential for the $5 pack path: the full Authorization header value. */
+export function validatePaymentCredential(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value !== "string" || !/^Payment [\x21-\x7e][\x20-\x7e]*$/.test(value) || value.length > 16 * 1024) {
+    throw new InputError(
+      "invalid_payment_credential",
+      "payment_credential must be the full Authorization header value your wallet returned, starting with \"Payment \". Leave it out to get the payment request first.",
+    );
+  }
+  return value;
+}

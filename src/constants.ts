@@ -1,6 +1,6 @@
 /** Public Ready Check contract values. Do not add unpublished limits here. */
 export const PACKAGE_NAME = "ready-check-mcp";
-export const PACKAGE_VERSION = "0.2.0";
+export const PACKAGE_VERSION = "0.3.0";
 export const SERVER_NAME = "ready-check";
 
 export const API_BASE_URL = "https://api.readyupagents.com";

@@ -7,6 +7,8 @@ export interface ApiResult {
   body: unknown;
   retryAfterSeconds?: number;
   idempotencyReplayed?: boolean;
+  /** WWW-Authenticate Payment challenge on a 402 from the wallet pack path. */
+  paymentChallenge?: string;
   timedOut: boolean;
   networkError?: string;
 }
@@ -30,6 +32,8 @@ function headerSeconds(value: string | null): number | undefined {
 
 /** Upper bound on a response body this client will read (defensive; real responses are small). */
 const MAX_RESPONSE_BYTES = 256 * 1024;
+/** Upper bound on a payment challenge header this client passes on (defensive). */
+const MAX_CHALLENGE_CHARS = 16 * 1024;
 
 async function readCapped(res: Response): Promise<string | undefined> {
   if (!res.body) return "";
@@ -62,8 +66,10 @@ async function parseBody(res: Response): Promise<unknown> {
 
 export interface RequestOptions {
   method: "GET" | "POST";
-  path: "/v1/payments/register" | "/v1/ready-check/balance" | "/v1/ready-check";
+  path: "/v1/payments/register" | "/v1/payments/agent-pack" | "/v1/ready-check/balance" | "/v1/ready-check";
   key?: string;
+  /** Full Authorization header value (a wallet payment credential). Used instead of a Bearer key. */
+  authorization?: string;
   json?: unknown;
   idempotencyKey?: string;
   timeoutMs?: number;
@@ -82,7 +88,9 @@ export async function apiRequest(opts: RequestOptions): Promise<ApiResult> {
   if (opts.json !== undefined) {
     headers["Content-Type"] = "application/json";
   }
-  if (opts.key) {
+  if (opts.authorization) {
+    headers.Authorization = opts.authorization;
+  } else if (opts.key) {
     headers.Authorization = `Bearer ${opts.key}`;
   }
   if (opts.idempotencyKey) {
@@ -102,7 +110,9 @@ export async function apiRequest(opts: RequestOptions): Promise<ApiResult> {
     });
 
     const body = redactValue(await parseBody(res));
+    const challenge = res.status === 402 ? res.headers.get("WWW-Authenticate") : null;
     return {
+      paymentChallenge: challenge && challenge.length <= MAX_CHALLENGE_CHARS ? challenge : undefined,
       ok: res.ok,
       status: res.status,
       body,
